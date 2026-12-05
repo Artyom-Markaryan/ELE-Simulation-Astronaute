@@ -1,55 +1,82 @@
 import json
+import time
 import _sqlite3
 
 
-def start_simulation() -> str:
-    space_size = 16
-    spaceship_col = 1
-    landing_col = 14
-
-    grid: list[list[str]] = []
+def update_simulation(space_size: int, landing_zone: dict[str, int], spaceship_loc: dict[str, int]) -> list[str]:
+    space_grid: list[str] = []
 
     for row in range(space_size):
         if row == space_size - 1:
-            # Dernière ligne : la terre (#)
-            line = ["# "] * (space_size - 1) + ["#"]
-        elif row == space_size - 2:
-            # Avant-dernière ligne : espace (-) avec le lieu d'atterrissage (*)
-            line = ["- "] * (space_size - 1) + ["-"]
-            line[landing_col] = "* "
+            line = [" # "] * space_size
         else:
-            # Autres lignes : espace (-)
-            line = ["- "] * (space_size - 1) + ["-"]
+            line = [" - "] * space_size
+            if row == landing_zone["y"]:
+                line[landing_zone["x"]] = " * "
+            if row == spaceship_loc["y"]:
+                if spaceship_loc == landing_zone:
+                    line[spaceship_loc["x"]] = " O "
+                else:
+                    line[spaceship_loc["x"]] = " o "
+        space_grid.append("".join(line))
 
-        # Le vaisseau spatial (o) commence toujours à la première ligne
-        if row == 0:
-            line[spaceship_col] = "o "
+    return space_grid
 
-        grid.append(line)
+
+def start_simulation() -> dict:
+    space_size = 16
+    gravity_force = 2
+    landing_zone = {"x": space_size - 2, "y": space_size - 2}
+    spaceship_loc = {"x": 1, "y": 0}
 
     simulation = {
-        "grid_size": space_size,
+        "space_size": space_size,
+        "gravity_force": gravity_force,
+        "status": "SPACESHIP_IS_DESCENDING",
         "symbols": {
             "space": "-",
             "ground": "#",
             "spaceship": "o",
             "landing_zone": "*",
         },
-        "spaceship": {"row": 0, "col": spaceship_col},
-        "landing_zone": {"row": space_size - 2, "col": landing_col},
-        "grid_rows": ["".join(row) for row in grid],
+        "landing_zone": landing_zone,
+        "spaceship_loc": spaceship_loc,
+        "space_grid": update_simulation(space_size, landing_zone, spaceship_loc)
     }
 
-    return json.dumps(simulation, indent=2)
+    return simulation
+
+
+def apply_gravity(simulation: dict) -> dict:
+    landing_zone = simulation["landing_zone"]
+    spaceship_loc = simulation["spaceship_loc"]
+
+    if spaceship_loc["y"] < landing_zone["y"]:
+        spaceship_loc["y"] += 1
+
+    if spaceship_loc["y"] >= landing_zone["y"]:
+        spaceship_loc["y"] = landing_zone["y"]
+        simulation["status"] = "SPACESHIP_HAS_LANDED"
+
+    simulation["space_grid"] = update_simulation(
+        simulation["space_size"],
+        landing_zone,
+        spaceship_loc
+    )
+    return simulation
 
 
 def main():
-    simulation_json = start_simulation()
-    print(simulation_json)
+    active_simulation = start_simulation()
+    update_delay = 1 / active_simulation["gravity_force"]
 
-    # simulation_parsed = json.loads(simulation_json)
-    # print("\nAperçu de la grille:")
-    # print("\n".join(simulation_parsed["grid_rows"]))
+    print(json.dumps(active_simulation, indent=2))
+
+    while active_simulation["status"] != "SPACESHIP_HAS_LANDED":
+        time.sleep(update_delay)
+        active_simulation = apply_gravity(active_simulation)
+        print("\n--- Mise à jour gravité ---")
+        print(json.dumps(active_simulation, indent=2))
 
 
 if __name__ == "__main__":
