@@ -5,8 +5,9 @@ from typing import Any
 import _sqlite3
 
 
-STATUS_SPACESHIP_DESCENDING = "SPACESHIP_IS_DESCENDING"
-STATUS_SPACESHIP_LANDED = "SPACESHIP_HAS_LANDED"
+GRAVITY_FORCE: int = 2
+STATUS_SPACESHIP_DESCENDING: str = "SPACESHIP_IS_DESCENDING"
+STATUS_SPACESHIP_LANDED: str = "SPACESHIP_HAS_LANDED"
 
 
 def update_simulation(space_size: int, landing_zone: dict[str, int], spaceship_loc: dict[str, int]) -> list[str]:
@@ -31,14 +32,15 @@ def update_simulation(space_size: int, landing_zone: dict[str, int], spaceship_l
 
 def start_simulation() -> dict[str, Any]:
     space_size: int = 16
-    gravity_force: int = 2
     landing_zone: dict[str, int] = {"x": space_size - 2, "y": space_size - 2}
-    spaceship_loc: dict[str, int] = {"x": 1, "y": 0}
+    spaceship_loc: dict[str, int] = {"x": 7, "y": 0}
 
     simulation: dict[str, Any] = {
         "space_size": space_size,
-        "gravity_force": gravity_force,
+        "gravity_force": GRAVITY_FORCE,
         "status": STATUS_SPACESHIP_DESCENDING,
+        "thrusters_activated": False,
+        "thrusters_remaining_time": 0.0,
         "symbols": {
             "space": "-",
             "ground": "#",
@@ -54,6 +56,7 @@ def start_simulation() -> dict[str, Any]:
 
 
 def apply_gravity(simulation: dict[str, Any]) -> dict[str, Any]:
+    space_size: int = simulation["space_size"]
     landing_zone: dict[str, int] = simulation["landing_zone"]
     new_spaceship_loc: dict[str, int] = simulation["spaceship_loc"]
 
@@ -64,11 +67,7 @@ def apply_gravity(simulation: dict[str, Any]) -> dict[str, Any]:
         new_spaceship_loc["y"] = landing_zone["y"]
         simulation["status"] = STATUS_SPACESHIP_LANDED
 
-    simulation["space_grid"] = update_simulation(
-        simulation["space_size"],
-        landing_zone,
-        new_spaceship_loc
-    )
+    simulation["space_grid"] = update_simulation(space_size, landing_zone, new_spaceship_loc)
     return simulation
 
 
@@ -77,6 +76,7 @@ def move_spaceship(simulation: dict[str, Any], direction: str) -> dict[str, Any]
         return simulation
 
     space_size: int = simulation["space_size"]
+    landing_zone: dict[str, int] = simulation["landing_zone"]
     new_spaceship_loc: dict[str, int] = simulation["spaceship_loc"]
 
     if direction == "left":
@@ -84,17 +84,35 @@ def move_spaceship(simulation: dict[str, Any], direction: str) -> dict[str, Any]
     elif direction == "right":
         new_spaceship_loc["x"] = min(space_size - 1, new_spaceship_loc["x"] + 1)
 
-    simulation["space_grid"] = update_simulation(
-        space_size,
-        simulation["landing_zone"],
-        new_spaceship_loc
-    )
+    simulation["space_grid"] = update_simulation(space_size, landing_zone, new_spaceship_loc)
+    return simulation
+
+
+def sync_thrusters(simulation: dict[str, Any], activated_until: float | int, now: float | int) -> dict[str, Any]:
+    if simulation["status"] == STATUS_SPACESHIP_LANDED:
+        simulation["gravity_force"] = GRAVITY_FORCE
+        simulation["thrusters_activated"] = False
+        simulation["thrusters_remaining_time"] = 0.0
+        return simulation
+
+    gravity_force_thrusters: int = 1
+
+    remaining_time = max(0.0, activated_until - now)
+    is_activated = remaining_time > 0.0
+
+    simulation["gravity_force"] = gravity_force_thrusters if is_activated else GRAVITY_FORCE
+    simulation["thrusters_activated"] = is_activated
+    simulation["thrusters_remaining_time"] = round(remaining_time, 2)
+
     return simulation
 
 
 def main():
     active_simulation = start_simulation()
     update_delay: float | int = 1 / active_simulation["gravity_force"]
+
+    thrusters_duration = 2.0
+    activated_until = 0.0
 
     lock = threading.Lock()
     stop_event = threading.Event()
@@ -109,12 +127,15 @@ def main():
                     stop_event.set()
                     break
                 apply_gravity(active_simulation)
+                now = time.monotonic()
+                sync_thrusters(active_simulation, activated_until, now)
                 print("\n--- Mise à jour gravité ---")
                 print(json.dumps(active_simulation, indent=2))
 
                 time.sleep(update_delay)
 
     def move_spaceship_thread_func():
+        nonlocal activated_until
         while not stop_event.is_set():
             with lock:
                 if active_simulation["status"] == STATUS_SPACESHIP_LANDED:
@@ -124,6 +145,13 @@ def main():
                     move_spaceship(active_simulation, "right")
                     print("\n--- Déplacement horizontal ---")
                     print(json.dumps(active_simulation, indent=2))
+                else:
+                    if not active_simulation["thrusters_remaining_time"] >= 1.0:
+                        now = time.monotonic()
+                        activated_until = now + thrusters_duration
+                        sync_thrusters(active_simulation, activated_until, now)
+                        print("\n--- Propulseurs activés ---")
+                        # print(json.dumps(active_simulation, indent=2))
 
                 time.sleep(update_delay)
 
