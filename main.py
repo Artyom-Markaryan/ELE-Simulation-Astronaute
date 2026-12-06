@@ -71,7 +71,7 @@ def apply_gravity(simulation: dict) -> dict:
     return simulation
 
 
-def move_horizontal(simulation: dict, direction: str) -> dict:
+def move_spaceship(simulation: dict, direction: str) -> dict:
     if simulation["status"] == STATUS_SPACESHIP_LANDED:
         return simulation
 
@@ -95,15 +95,45 @@ def main():
     active_simulation = start_simulation()
     update_delay = 1 / active_simulation["gravity_force"]
 
+    lock = threading.Lock()
+    stop_event = threading.Event()
+
     print("--- Début de la simulation ---")
     print(json.dumps(active_simulation, indent=2))
 
-    while active_simulation["status"] != STATUS_SPACESHIP_LANDED:
-        time.sleep(update_delay)
-        active_simulation = apply_gravity(active_simulation)
-        active_simulation = move_horizontal(active_simulation, "right")
-        print("\n--- Mise à jour gravité ---")
-        print(json.dumps(active_simulation, indent=2))
+    def apply_gravity_thread_func():
+        while not stop_event.is_set():
+            with lock:
+                if active_simulation["status"] == STATUS_SPACESHIP_LANDED:
+                    stop_event.set()
+                    break
+                apply_gravity(active_simulation)
+                print("\n--- Mise à jour gravité ---")
+                print(json.dumps(active_simulation, indent=2))
+
+                time.sleep(update_delay)
+
+    def move_spaceship_thread_func():
+        while not stop_event.is_set():
+            with lock:
+                if active_simulation["status"] == STATUS_SPACESHIP_LANDED:
+                    stop_event.set()
+                    break
+                if active_simulation["spaceship_loc"]["x"] != active_simulation["landing_zone"]["x"]:
+                    move_spaceship(active_simulation, "right")
+                    print("\n--- Déplacement horizontal ---")
+                    print(json.dumps(active_simulation, indent=2))
+
+                time.sleep(update_delay)
+
+    apply_gravity_thread = threading.Thread(target=apply_gravity_thread_func, daemon=True)
+    move_spaceship_thread = threading.Thread(target=move_spaceship_thread_func, daemon=True)
+
+    apply_gravity_thread.start()
+    move_spaceship_thread.start()
+
+    while not stop_event.is_set():
+        time.sleep(0.02)
 
 
 if __name__ == "__main__":
