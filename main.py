@@ -1,6 +1,7 @@
 import json
 import time
 import threading
+from typing import Any
 import _sqlite3
 
 
@@ -28,13 +29,13 @@ def update_simulation(space_size: int, landing_zone: dict[str, int], spaceship_l
     return space_grid
 
 
-def start_simulation() -> dict:
-    space_size = 16
-    gravity_force = 2
-    landing_zone = {"x": space_size - 2, "y": space_size - 2}
-    spaceship_loc = {"x": 1, "y": 0}
+def start_simulation() -> dict[str, Any]:
+    space_size: int = 16
+    gravity_force: int = 2
+    landing_zone: dict[str, int] = {"x": space_size - 2, "y": space_size - 2}
+    spaceship_loc: dict[str, int] = {"x": 1, "y": 0}
 
-    simulation = {
+    simulation: dict[str, Any] = {
         "space_size": space_size,
         "gravity_force": gravity_force,
         "status": STATUS_SPACESHIP_DESCENDING,
@@ -52,9 +53,9 @@ def start_simulation() -> dict:
     return simulation
 
 
-def apply_gravity(simulation: dict) -> dict:
-    landing_zone = simulation["landing_zone"]
-    new_spaceship_loc = simulation["spaceship_loc"]
+def apply_gravity(simulation: dict[str, Any]) -> dict[str, Any]:
+    landing_zone: dict[str, int] = simulation["landing_zone"]
+    new_spaceship_loc: dict[str, int] = simulation["spaceship_loc"]
 
     if new_spaceship_loc["y"] < landing_zone["y"]:
         new_spaceship_loc["y"] += 1
@@ -71,12 +72,12 @@ def apply_gravity(simulation: dict) -> dict:
     return simulation
 
 
-def move_spaceship(simulation: dict, direction: str) -> dict:
+def move_spaceship(simulation: dict[str, Any], direction: str) -> dict[str, Any]:
     if simulation["status"] == STATUS_SPACESHIP_LANDED:
         return simulation
 
-    space_size = simulation["space_size"]
-    new_spaceship_loc = simulation["spaceship_loc"]
+    space_size: int = simulation["space_size"]
+    new_spaceship_loc: dict[str, int] = simulation["spaceship_loc"]
 
     if direction == "left":
         new_spaceship_loc["x"] = max(0, new_spaceship_loc["x"] - 1)
@@ -93,7 +94,7 @@ def move_spaceship(simulation: dict, direction: str) -> dict:
 
 def main():
     active_simulation = start_simulation()
-    update_delay = 1 / active_simulation["gravity_force"]
+    update_delay: float | int = 1 / active_simulation["gravity_force"]
 
     lock = threading.Lock()
     stop_event = threading.Event()
