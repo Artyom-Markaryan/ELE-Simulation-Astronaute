@@ -40,6 +40,7 @@ def start_simulation() -> dict[str, Any]:
         "space_size": space_size,
         "gravity_force": GRAVITY_FORCE,
         "status": STATUS_SPACESHIP_DESCENDING,
+        "landing_outcome": "SIMULATION_IN_PROGRESS",
         "thrusters_activated": False,
         "thrusters_remaining_time": 0.0,
         "thrusters_fuel": thrusters_fuel,
@@ -57,6 +58,17 @@ def start_simulation() -> dict[str, Any]:
     return simulation
 
 
+def rate_landing(simulation: dict[str, Any]) -> dict[str, Any]:
+    distance_landing_zone = abs(simulation["landing_zone"]["x"] - simulation["spaceship_loc"]["x"])
+
+    if simulation["thrusters_activated"]:
+        simulation["landing_outcome"] = "LANDED_SUCCESSFULLY_" + str(distance_landing_zone)
+        return simulation
+    else:
+        simulation["landing_outcome"] = "SPACESHIP_IS_DAMAGED"
+        return simulation
+
+
 def apply_gravity(simulation: dict[str, Any]) -> dict[str, Any]:
     space_size: int = simulation["space_size"]
     landing_zone: dict[str, int] = simulation["landing_zone"]
@@ -68,6 +80,7 @@ def apply_gravity(simulation: dict[str, Any]) -> dict[str, Any]:
     if new_spaceship_loc["y"] >= landing_zone["y"]:
         new_spaceship_loc["y"] = landing_zone["y"]
         simulation["status"] = STATUS_SPACESHIP_LANDED
+        rate_landing(simulation)
 
     simulation["space_grid"] = update_simulation(space_size, landing_zone, new_spaceship_loc)
     return simulation
