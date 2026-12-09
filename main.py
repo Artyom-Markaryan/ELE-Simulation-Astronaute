@@ -137,7 +137,7 @@ def sync_thrusters(simulation: dict[str, Any], activated_until: float | int, now
 
 def main():
     active_simulation = start_simulation()
-    update_delay: float | int = 1 / active_simulation["gravity_force"]
+    update_interval: float | int = 1 / active_simulation["gravity_force"]
 
     thrusters_duration = 2.0
     activated_until = 0.0
@@ -160,10 +160,10 @@ def main():
                 print("\n--- Mise à jour gravité ---")
                 print(json.dumps(active_simulation, indent=2))
 
-                time.sleep(update_delay)
+            time.sleep(update_interval)
 
     def move_spaceship_thread_func():
-        nonlocal activated_until
+        nonlocal activated_until, update_interval
         while not stop_event.is_set():
             with lock:
                 if active_simulation["status"] == STATUS_SPACESHIP_LANDED:
@@ -172,19 +172,20 @@ def main():
                 if active_simulation["spaceship_loc"]["x"] != active_simulation["landing_zone"]["x"]:
                     move_spaceship(active_simulation, "right")
                     print("\n--- Déplacement horizontal ---")
-                    print(json.dumps(active_simulation, indent=2))
+                    # print(json.dumps(active_simulation, indent=2))
                 else:
-                    if not active_simulation["thrusters_remaining_time"] >= 1.0:
+                    if not active_simulation["thrusters_remaining_time"] > 1.0:
                         now = time.monotonic()
                         activated_until = now + thrusters_duration
                         sync_thrusters(active_simulation, activated_until, now)
+                        update_interval = 1 / active_simulation["gravity_force"]
                         if active_simulation["thrusters_activated"]:
                             print("\n--- Propulseurs activés ---")
                         else:
                             print("\n--- ATTENTION: Le vaisseau spatial n'a plus de carburant!! ---")
                         # print(json.dumps(active_simulation, indent=2))
 
-                time.sleep(update_delay)
+            time.sleep(update_interval)
 
     apply_gravity_thread = threading.Thread(target=apply_gravity_thread_func, daemon=True)
     move_spaceship_thread = threading.Thread(target=move_spaceship_thread_func, daemon=True)
