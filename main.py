@@ -149,21 +149,25 @@ def main():
     print(json.dumps(active_simulation, indent=2))
 
     def apply_gravity_thread_func():
+        nonlocal update_interval
         while not stop_event.is_set():
             with lock:
                 if active_simulation["status"] == STATUS_SPACESHIP_LANDED:
                     stop_event.set()
                     break
+                now = time.monotonic()
+                sync_thrusters(active_simulation, activated_until, now)
                 apply_gravity(active_simulation)
                 now = time.monotonic()
                 sync_thrusters(active_simulation, activated_until, now)
+                update_interval = 1 / active_simulation["gravity_force"]
                 print("\n--- Mise à jour gravité ---")
                 print(json.dumps(active_simulation, indent=2))
 
             time.sleep(update_interval)
 
     def move_spaceship_thread_func():
-        nonlocal activated_until, update_interval
+        nonlocal activated_until
         while not stop_event.is_set():
             with lock:
                 if active_simulation["status"] == STATUS_SPACESHIP_LANDED:
@@ -178,7 +182,6 @@ def main():
                         now = time.monotonic()
                         activated_until = now + thrusters_duration
                         sync_thrusters(active_simulation, activated_until, now)
-                        update_interval = 1 / active_simulation["gravity_force"]
                         if active_simulation["thrusters_activated"]:
                             print("\n--- Propulseurs activés ---")
                         else:
