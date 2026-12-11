@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8"/>
+    <title>En cours — Simulation d'Astronaute</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/active_simulation.css') }}">
+</head>
+<body>
+    <h1>Simulation d'Astronaute en cours</h1>
+
+    <div class="stats" id="stats"></div>
+
+    <pre class="grid" id="grid"></pre>
+
+    <div class="controls">
+        <button type="button" id="btn-left"><- Gauche</button>
+        <button type="button" id="btn-right">Droite -></button>
+        <button type="button" id="btn-thrusters">Activer les propulseurs</button>
+    </div>
+
+    <div id="simulation-data" data-simulation='{{ simulation | tojson }}'></div>
+    <script src="{{ url_for('static', filename='js/active_simulation.js') }}"></script>
+</body>
+</html>

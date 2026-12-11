@@ -1,9 +1,9 @@
-import json
-import time
 import threading
+import time
 from typing import Any
-import _sqlite3
+from flask import Flask, render_template, request, jsonify, redirect, url_for
 
+app = Flask(__name__)
 
 GRAVITY_FORCE: int = 2
 STATUS_SPACESHIP_DESCENDING: str = "SPACESHIP_IS_DESCENDING"
@@ -103,7 +103,7 @@ def move_spaceship(simulation: dict[str, Any], direction: str) -> dict[str, Any]
     return simulation
 
 
-def sync_thrusters(simulation: dict[str, Any], activated_until: float | int, now: float | int) -> dict[str, Any]:
+def sync_thrusters(simulation: dict[str, Any], deadline: float | int, now: float | int) -> dict[str, Any]:
     if simulation["status"] == STATUS_SPACESHIP_LANDED or simulation["thrusters_fuel"] <= 0.0:
         simulation["gravity_force"] = GRAVITY_FORCE
         simulation["thrusters_activated"] = False
@@ -114,7 +114,7 @@ def sync_thrusters(simulation: dict[str, Any], activated_until: float | int, now
     gravity_force_thrusters: int = 1
 
     prev_remaining_time: float | int = simulation["thrusters_remaining_time"]
-    remaining_time = max(0.0, round(activated_until - now, 2))
+    remaining_time = max(0.0, round(deadline - now, 2))
 
     if prev_remaining_time > 0.0:
         propulsion_time = max(0.0, prev_remaining_time - remaining_time)
@@ -135,71 +135,128 @@ def sync_thrusters(simulation: dict[str, Any], activated_until: float | int, now
     return simulation
 
 
-def main():
-    active_simulation = start_simulation()
-    update_interval: float | int = 1 / active_simulation["gravity_force"]
+active_simulation: dict[str, Any] | None = None
+last_update_time: float | int = 0.0
 
-    thrusters_duration = 2.0
-    activated_until = 0.0
+THRUSTERS_DURATION: float | int = 2.0
+activated_until: float | int = 0.0
 
-    lock = threading.Lock()
-    stop_event = threading.Event()
+lock = threading.Lock()
 
-    print("--- Début de la simulation ---")
-    print(json.dumps(active_simulation, indent=2))
+NoActiveSimulationError: dict[str, str] = {"error": "La Simulation d'Astronaute n'est pas en cours"}
 
-    def apply_gravity_thread_func():
-        nonlocal update_interval
-        while not stop_event.is_set():
-            with lock:
-                if active_simulation["status"] == STATUS_SPACESHIP_LANDED:
-                    stop_event.set()
-                    break
-                now = time.monotonic()
-                sync_thrusters(active_simulation, activated_until, now)
-                apply_gravity(active_simulation)
-                now = time.monotonic()
-                sync_thrusters(active_simulation, activated_until, now)
-                update_interval = 1 / active_simulation["gravity_force"]
-                print("\n--- Mise à jour gravité ---")
-                print(json.dumps(active_simulation, indent=2))
 
-            time.sleep(update_interval)
+@app.get("/")
+def index():
+    return render_template("index.html")
 
-    def move_spaceship_thread_func():
-        nonlocal activated_until
-        while not stop_event.is_set():
-            with lock:
-                if active_simulation["status"] == STATUS_SPACESHIP_LANDED:
-                    stop_event.set()
-                    break
-                if active_simulation["spaceship_loc"]["x"] != active_simulation["landing_zone"]["x"]:
-                    move_spaceship(active_simulation, "right")
-                    print("\n--- Déplacement horizontal ---")
-                    # print(json.dumps(active_simulation, indent=2))
-                else:
-                    if not active_simulation["thrusters_remaining_time"] > 1.0:
-                        now = time.monotonic()
-                        activated_until = now + thrusters_duration
-                        sync_thrusters(active_simulation, activated_until, now)
-                        if active_simulation["thrusters_activated"]:
-                            print("\n--- Propulseurs activés ---")
-                        else:
-                            print("\n--- ATTENTION: Le vaisseau spatial n'a plus de carburant!! ---")
-                        # print(json.dumps(active_simulation, indent=2))
 
-            time.sleep(update_interval)
+@app.post("/start-simulation")
+def post_start_simulation():
+    global active_simulation, activated_until, last_update_time
+    with lock:
+        active_simulation = start_simulation()
+        activated_until = 0.0
+        last_update_time = time.monotonic()
 
-    apply_gravity_thread = threading.Thread(target=apply_gravity_thread_func, daemon=True)
-    move_spaceship_thread = threading.Thread(target=move_spaceship_thread_func, daemon=True)
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.is_json:
+        return jsonify(active_simulation)
 
-    apply_gravity_thread.start()
-    move_spaceship_thread.start()
+    return redirect(url_for("get_active_simulation"))
 
-    while not stop_event.is_set():
-        time.sleep(0.02)
+
+@app.get("/active-simulation")
+def get_active_simulation():
+    with lock:
+        if active_simulation is None:
+            return redirect(url_for("index"))
+
+        active_simulation_copy = dict[str, Any](active_simulation)
+
+    return render_template("active_simulation.html", simulation=active_simulation_copy)
+
+
+@app.put("/active-simulation/update-simulation")
+def put_update_simulation():
+    with lock:
+        if active_simulation is None:
+            return jsonify(NoActiveSimulationError), 404
+
+        active_simulation["space_grid"] = update_simulation(
+            active_simulation["space_size"],
+            active_simulation["landing_zone"],
+            active_simulation["spaceship_loc"],
+        )
+
+        return jsonify(active_simulation)
+
+
+@app.put("/active-simulation/apply-gravity")
+def put_apply_gravity():
+    global activated_until
+    with lock:
+        if active_simulation is None:
+            return jsonify(NoActiveSimulationError), 404
+
+        now = time.monotonic()
+        sync_thrusters(active_simulation, activated_until, now)
+        apply_gravity(active_simulation)
+
+        return jsonify(active_simulation)
+
+
+@app.put("/active-simulation/move_spaceship")
+def put_move_spaceship():
+    with lock:
+        if active_simulation is None:
+            return jsonify(NoActiveSimulationError), 404
+
+        fallback_dict = {"direction": ""}
+        request_json = request.get_json(silent=True) or fallback_dict
+        direction = request_json.get("direction") or request.args.get("direction")
+        if direction not in ("left", "right"):
+            return jsonify({"error": "La direction spécifiée est incorrecte"}), 400
+
+        move_spaceship(active_simulation, direction)
+        return jsonify(active_simulation)
+
+
+@app.put("/active-simulation/sync-thrusters")
+def put_sync_thrusters():
+    global activated_until
+    with lock:
+        if active_simulation is None:
+            return jsonify(NoActiveSimulationError), 404
+
+        fallback_dict = {"activate": False}
+        request_json = request.get_json(silent=True) or fallback_dict
+        is_activate = bool(request_json.get("activate"))
+        
+        now = time.monotonic()
+        sync_thrusters(active_simulation, activated_until, now)
+
+        if (
+            is_activate
+            and active_simulation["status"] != STATUS_SPACESHIP_LANDED
+            and active_simulation["thrusters_fuel"] > 0.0
+        ):
+            activated_until = now + THRUSTERS_DURATION
+            sync_thrusters(active_simulation, activated_until, now)
+
+        return jsonify(active_simulation)
+
+
+@app.put("/active-simulation/rate-landing")
+def put_rate_landing():
+    with lock:
+        if active_simulation is None:
+            return jsonify(NoActiveSimulationError), 404
+
+        rate_landing(active_simulation)
+
+        return jsonify(active_simulation)
 
 
 if __name__ == "__main__":
-    main()
+    app.run(debug=True, host="0.0.0.0")
 
