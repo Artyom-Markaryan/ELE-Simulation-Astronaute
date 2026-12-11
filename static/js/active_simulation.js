@@ -13,14 +13,14 @@ function render(data) {
         <div><strong>Zone d'atterrissage</strong> : x = ${sim.landing_zone.x}, y = ${sim.landing_zone.y}</div>
         <div><strong>Propulseurs :</strong> ${sim.thrusters_activated ? "ACTIVÉS" : "DÉSACTIVÉS"} (${sim.thrusters_remaining_time} s)</div>
         <div><strong>Statut :</strong> ${sim.status}</div>
-        <div><strong>Carburant :</strong> ${sim.thrusters_fuel}</div>
+        <div><strong>Carburant :</strong> ${sim.spaceship_fuel}</div>
         <div><strong>Résultat :</strong> ${sim.landing_outcome}</div>
     `;
 
     const landed = sim.status === "SPACESHIP_HAS_LANDED";
     document.getElementById("btn-left").disabled = landed;
     document.getElementById("btn-right").disabled = landed;
-    document.getElementById("btn-thrusters").disabled = landed || sim.thrusters_fuel <= 0;
+    document.getElementById("btn-thrusters").disabled = landed || sim.spaceship_fuel <= 0;
 }
 
 async function sendPut(url, body = null) {

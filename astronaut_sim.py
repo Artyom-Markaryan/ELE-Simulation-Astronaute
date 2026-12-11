@@ -1,3 +1,4 @@
+import random
 import threading
 import time
 from typing import Any
@@ -30,9 +31,9 @@ def update_simulation(space_size: int, landing_zone: dict[str, int], spaceship_l
     return space_grid
 
 
-def start_simulation(thrusters_fuel: float | int) -> dict[str, Any]:
+def start_simulation(spaceship_fuel: float | int) -> dict[str, Any]:
     space_size: int = 16
-    landing_zone: dict[str, int] = {"x": space_size - 2, "y": space_size - 2}
+    landing_zone: dict[str, int] = {"x": random.randint(0, space_size - 1), "y": space_size - 2}
     spaceship_loc: dict[str, int] = {"x": 7, "y": 0}
 
     simulation: dict[str, Any] = {
@@ -43,7 +44,7 @@ def start_simulation(thrusters_fuel: float | int) -> dict[str, Any]:
         "thrusters_activated": False,
         "thrusters_activated_on_landing": False,
         "thrusters_remaining_time": 0.0,
-        "thrusters_fuel": thrusters_fuel,
+        "spaceship_fuel": spaceship_fuel,
         "symbols": {
             "space": "-",
             "ground": "#",
@@ -104,13 +105,13 @@ def move_spaceship(simulation: dict[str, Any], direction: str) -> dict[str, Any]
 
 
 def sync_thrusters(simulation: dict[str, Any], deadline: float | int, now: float | int) -> dict[str, Any]:
-    if simulation["status"] == STATUS_SPACESHIP_LANDED or simulation["thrusters_fuel"] <= 0.0:
+    if simulation["status"] == STATUS_SPACESHIP_LANDED or simulation["spaceship_fuel"] <= 0.0:
         simulation["gravity_force"] = GRAVITY_FORCE
         simulation["thrusters_activated"] = False
         simulation["thrusters_remaining_time"] = 0.0
         return simulation
 
-    thrusters_fuel_usage: int = 5
+    spaceship_fuel_usage: int = 5
     gravity_force_thrusters: int = 1
 
     prev_remaining_time: float | int = simulation["thrusters_remaining_time"]
@@ -118,15 +119,15 @@ def sync_thrusters(simulation: dict[str, Any], deadline: float | int, now: float
 
     if prev_remaining_time > 0.0:
         propulsion_time = max(0.0, prev_remaining_time - remaining_time)
-        max_propulsion_time: float | int = simulation["thrusters_fuel"] / thrusters_fuel_usage
+        max_propulsion_time: float | int = simulation["spaceship_fuel"] / spaceship_fuel_usage
         if propulsion_time >= max_propulsion_time:
             remaining_time = 0.0
-            simulation["thrusters_fuel"] = 0.0
+            simulation["spaceship_fuel"] = 0.0
         else:
-            thrusters_fuel_used = propulsion_time * thrusters_fuel_usage
-            simulation["thrusters_fuel"] -= thrusters_fuel_used
+            spaceship_fuel_used = propulsion_time * spaceship_fuel_usage
+            simulation["spaceship_fuel"] -= spaceship_fuel_used
 
-    is_activated = remaining_time > 0.0 and simulation["thrusters_fuel"] > 0.0
+    is_activated = remaining_time > 0.0 and simulation["spaceship_fuel"] > 0.0
 
     simulation["gravity_force"] = gravity_force_thrusters if is_activated else GRAVITY_FORCE
     simulation["thrusters_activated"] = is_activated
@@ -155,8 +156,8 @@ def index():
 def post_start_simulation():
     global active_simulation, activated_until, last_update_time
     with lock:
-        thrusters_fuel: float | int = request.form.get("thrusters_fuel", type=float) or 1000.0
-        active_simulation = start_simulation(thrusters_fuel)
+        spaceship_fuel: float | int = request.form.get("spaceship_fuel", type=float) or 1000.0
+        active_simulation = start_simulation(spaceship_fuel)
         last_update_time = time.monotonic()
         activated_until = 0.0
 
@@ -241,7 +242,7 @@ def put_sync_thrusters():
         if (
             is_activate
             and active_simulation["status"] != STATUS_SPACESHIP_LANDED
-            and active_simulation["thrusters_fuel"] > 0.0
+            and active_simulation["spaceship_fuel"] > 0.0
         ):
             activated_until = now + THRUSTERS_DURATION
             sync_thrusters(active_simulation, activated_until, now)
