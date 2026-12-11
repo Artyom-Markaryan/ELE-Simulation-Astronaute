@@ -2,6 +2,7 @@ const simulationDataElement = document.getElementById("simulation-data");
 let sim = JSON.parse(simulationDataElement.dataset.simulation);
 let gravityTimer = null;
 let landingRated = false;
+let isTickRunning = false;
 
 function render(data) {
     sim = data;
@@ -35,24 +36,30 @@ async function sendPut(url, body = null) {
 }
 
 function scheduleGravityTick() {
-    if (gravityTimer) {
-        clearTimeout(gravityTimer);
-    }
-    if (sim.status === "SPACESHIP_HAS_LANDED") {
+    if (gravityTimer !== null || isTickRunning || sim.status === "SPACESHIP_HAS_LANDED") {
         return;
     }
+
     const intervalMs = Math.max(250, (1 / sim.gravity_force) * 1000);
     gravityTimer = setTimeout(async () => {
-        await sendPut("/active-simulation/sync-thrusters", { activate: false });
-        const afterGravity = await sendPut("/active-simulation/apply-gravity");
-        render(afterGravity);
+        gravityTimer = null;
+        isTickRunning = true;
 
-        if (afterGravity.status === "SPACESHIP_HAS_LANDED" && !landingRated) {
-            landingRated = true;
-            const rated = await sendPut("/active-simulation/rate-landing");
-            render(rated);
-        } else {
-            scheduleGravityTick();
+        try {
+            await sendPut("/active-simulation/sync-thrusters", { activate: false });
+            const afterGravity = await sendPut("/active-simulation/apply-gravity");
+            render(afterGravity);
+
+            if (afterGravity.status === "SPACESHIP_HAS_LANDED" && !landingRated) {
+                landingRated = true;
+                const rated = await sendPut("/active-simulation/rate-landing");
+                render(rated);
+            }
+        } finally {
+            isTickRunning = false;
+            if (sim.status !== "SPACESHIP_HAS_LANDED") {
+                scheduleGravityTick();
+            }
         }
     }, intervalMs);
 }
