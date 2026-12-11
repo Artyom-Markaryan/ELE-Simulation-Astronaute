@@ -18,6 +18,9 @@
         <button type="button" id="btn-thrusters">Activer les propulseurs</button>
     </div>
 
+    <br>
+    <a href="/">Retourner à la page d'accueil</a>
+
     <div id="simulation-data" data-simulation='{{ simulation | tojson }}'></div>
     <script src="{{ url_for('static', filename='js/active_simulation.js') }}"></script>
 </body>

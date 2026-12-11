@@ -30,9 +30,8 @@ def update_simulation(space_size: int, landing_zone: dict[str, int], spaceship_l
     return space_grid
 
 
-def start_simulation() -> dict[str, Any]:
+def start_simulation(thrusters_fuel: float | int) -> dict[str, Any]:
     space_size: int = 16
-    thrusters_fuel: float | int = 1000.0
     landing_zone: dict[str, int] = {"x": space_size - 2, "y": space_size - 2}
     spaceship_loc: dict[str, int] = {"x": 7, "y": 0}
 
@@ -156,12 +155,10 @@ def index():
 def post_start_simulation():
     global active_simulation, activated_until, last_update_time
     with lock:
-        active_simulation = start_simulation()
-        activated_until = 0.0
+        thrusters_fuel: float | int = request.form.get("thrusters_fuel", type=float) or 1000.0
+        active_simulation = start_simulation(thrusters_fuel)
         last_update_time = time.monotonic()
-
-    if request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.is_json:
-        return jsonify(active_simulation)
+        activated_until = 0.0
 
     return redirect(url_for("get_active_simulation"))
 
@@ -201,7 +198,7 @@ def put_apply_gravity():
 
         now = time.monotonic()
         sync_thrusters(active_simulation, activated_until, now)
-        is_activated_before = active_simulation["thrusters_activated"]
+        is_activated_before: bool = active_simulation["thrusters_activated"]
 
         apply_gravity(active_simulation)
 
@@ -219,9 +216,8 @@ def put_move_spaceship():
         if active_simulation is None:
             return jsonify(NoActiveSimulationError), 404
 
-        fallback_dict = {"direction": ""}
-        request_json = request.get_json(silent=True) or fallback_dict
-        direction = request_json.get("direction") or request.args.get("direction")
+        request_json: dict[str, Any] = request.get_json(silent=True) or {}
+        direction: str | None = request_json.get("direction") or request.args.get("direction")
         if direction not in ("left", "right"):
             return jsonify({"error": "La direction spécifiée est incorrecte"}), 400
 
@@ -236,8 +232,7 @@ def put_sync_thrusters():
         if active_simulation is None:
             return jsonify(NoActiveSimulationError), 404
 
-        fallback_dict = {"activate": False}
-        request_json = request.get_json(silent=True) or fallback_dict
+        request_json: dict[str, Any] = request.get_json(silent=True) or {}
         is_activate = bool(request_json.get("activate"))
         
         now = time.monotonic()
