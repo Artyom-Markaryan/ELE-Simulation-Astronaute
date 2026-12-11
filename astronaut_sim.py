@@ -42,6 +42,7 @@ def start_simulation() -> dict[str, Any]:
         "status": STATUS_SPACESHIP_DESCENDING,
         "landing_outcome": "SIMULATION_IN_PROGRESS",
         "thrusters_activated": False,
+        "thrusters_activated_on_landing": False,
         "thrusters_remaining_time": 0.0,
         "thrusters_fuel": thrusters_fuel,
         "symbols": {
@@ -61,7 +62,7 @@ def start_simulation() -> dict[str, Any]:
 def rate_landing(simulation: dict[str, Any]) -> dict[str, Any]:
     distance_landing_zone = abs(simulation["landing_zone"]["x"] - simulation["spaceship_loc"]["x"])
 
-    if simulation["thrusters_activated"]:
+    if simulation["thrusters_activated_on_landing"]:
         simulation["landing_outcome"] = "LANDED_SUCCESSFULLY_" + str(distance_landing_zone)
         return simulation
     else:
@@ -200,7 +201,14 @@ def put_apply_gravity():
 
         now = time.monotonic()
         sync_thrusters(active_simulation, activated_until, now)
+        is_activated_before = active_simulation["thrusters_activated"]
+
         apply_gravity(active_simulation)
+
+        if active_simulation["status"] == STATUS_SPACESHIP_LANDED:
+            active_simulation["thrusters_activated_on_landing"] = is_activated_before
+            now = time.monotonic()
+            sync_thrusters(active_simulation, activated_until, now)
 
         return jsonify(active_simulation)
 
