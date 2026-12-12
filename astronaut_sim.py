@@ -175,6 +175,15 @@ def get_active_simulation():
     return render_template("active_simulation.html", simulation=active_simulation_copy)
 
 
+@app.get("/active-simulation/data")
+def get_active_simulation_data():
+    with lock:
+        if active_simulation is None:
+            return jsonify(NoActiveSimulationError), 404
+
+        return jsonify(active_simulation)
+
+
 @app.put("/active-simulation/update-simulation")
 def put_update_simulation():
     with lock:
