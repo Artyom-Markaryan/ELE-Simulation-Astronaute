@@ -149,7 +149,15 @@ void loop() {
 
   // ----- Bouton -----
   if (digitalRead(BUTTON_PIN) == LOW) {    // Active LOW
-    
+    HTTPClient http;
+
+    http.begin(FLASK_SERVER_URL + "/active-simulation/sync-thrusters");
+    http.addHeader("Content-Type", "application/json");
+
+    String json = "{\"activate\": true}";
+    http.PUT(json);
+
+    http.end();
   }
 
   delay(250);
