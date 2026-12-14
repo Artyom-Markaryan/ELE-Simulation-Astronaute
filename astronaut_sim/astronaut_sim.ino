@@ -3,9 +3,10 @@
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <LiquidCrystal_I2C.h>
+#include <Wire.h>
 
 // À changer pour le réseau WiFi du Cégep
-const char* WIFI_SSID = SECRETS_WIFI_SSID;    // char* est +/- l'équivalent de String en C++/C
+const char* WIFI_SSID = SECRETS_WIFI_SSID;    // char* est +/- l'équivalent de String en C
 const char* WIFI_PASSWORD = SECRETS_WIFI_PASSWORD;
 
 const String FLASK_SERVER_URL = SECRETS_FLASK_SERVER_URL;
@@ -20,7 +21,8 @@ struct AstronautSimulation {
 };
 AstronautSimulation astronautSimulation;
 
-LiquidCrystal_I2C lcd(0x27, 16, 2); 
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+const int MPU_I2C_ADDRESS = 0x68;
 const int BUTTON_PIN = 23;
 
 void httpThread(void* parameter) {
@@ -89,6 +91,13 @@ void setup() {
   lcd.clear();
   lcd.home();
 
+  // ----- Gyroscope MPU6050 -----
+  Wire.begin();
+  Wire.beginTransmission(MPU_I2C_ADDRESS);
+  Wire.write(0x6B);
+  Wire.write(0x00);
+  Wire.endTransmission(true);
+
   // ----- GPIO pins -----
 
   pinMode(BUTTON_PIN, INPUT_PULLUP);    // BUTTON_PIN -> GND, il y a une résistance Ω interne, pas besoin de connexions supplémentaires
@@ -146,18 +155,57 @@ void loop() {
   }
 
   // ----- Gyroscope MPU6050 -----
+  Wire.beginTransmission(MPU_I2C_ADDRESS);
+  Wire.write(0x3B);
+  Wire.endTransmission(false);
+
+  Wire.requestFrom(MPU_I2C_ADDRESS, 6, true);
+
+  int16_t rawAccX = Wire.read() << 8 | Wire.read();
+  int16_t rawAccY = Wire.read() << 8 | Wire.read();
+  int16_t rawAccZ = Wire.read() << 8 | Wire.read();
+
+  float accX = rawAccX / 16384.0;
+  float accY = rawAccY / 16384.0;
+  float accZ = rawAccZ / 16384.0;
+
+  float roll = atan2(accY, accZ) * 180.0 / PI;
+
+  if (WiFi.status() == WL_CONNECTED) {
+    if (roll >= 30.0 || roll <= -30.0) {
+      String direction = "";
+      if (roll >= 30.0) {
+        direction = "left";
+      }
+      else if (roll <= -30.0) {
+        direction = "right";
+      }
+
+      HTTPClient http;
+
+      http.begin(FLASK_SERVER_URL + "/active-simulation/move-spaceship");
+      http.addHeader("Content-Type", "application/json");
+
+      String json = "{\"direction\": \"" + direction + "\"}";
+      http.PUT(json);
+
+      http.end();
+    }
+  }
 
   // ----- Bouton -----
   if (digitalRead(BUTTON_PIN) == LOW) {    // Active LOW
-    HTTPClient http;
+    if (WiFi.status() == WL_CONNECTED) {
+      HTTPClient http;
 
-    http.begin(FLASK_SERVER_URL + "/active-simulation/sync-thrusters");
-    http.addHeader("Content-Type", "application/json");
+      http.begin(FLASK_SERVER_URL + "/active-simulation/sync-thrusters");
+      http.addHeader("Content-Type", "application/json");
 
-    String json = "{\"activate\": true}";
-    http.PUT(json);
+      String json = "{\"activate\": true}";
+      http.PUT(json);
 
-    http.end();
+      http.end();
+    }
   }
 
   delay(250);

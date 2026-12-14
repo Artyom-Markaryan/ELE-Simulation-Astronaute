@@ -224,7 +224,7 @@ def put_apply_gravity():
         return jsonify(active_simulation)
 
 
-@app.put("/active-simulation/move_spaceship")
+@app.put("/active-simulation/move-spaceship")
 def put_move_spaceship():
     with lock:
         if active_simulation is None:

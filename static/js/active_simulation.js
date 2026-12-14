@@ -65,12 +65,12 @@ function scheduleGravityTick() {
 }
 
 document.getElementById("btn-left").addEventListener("click", async () => {
-    const updated = await sendPut("/active-simulation/move_spaceship", { direction: "left" });
+    const updated = await sendPut("/active-simulation/move-spaceship", { direction: "left" });
     render(updated);
 });
 
 document.getElementById("btn-right").addEventListener("click", async () => {
-    const updated = await sendPut("/active-simulation/move_spaceship", { direction: "right" });
+    const updated = await sendPut("/active-simulation/move-spaceship", { direction: "right" });
     render(updated);
 });
 
