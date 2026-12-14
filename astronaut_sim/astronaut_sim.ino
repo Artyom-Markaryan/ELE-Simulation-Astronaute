@@ -24,6 +24,16 @@ AstronautSimulation astronautSimulation;
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 const int MPU_I2C_ADDRESS = 0x68;
 const int BUTTON_PIN = 23;
+const int RGB_LED_R_PIN = 14;
+const int RGB_LED_G_PIN = 26;
+const int RGB_LED_B_PIN = 25;
+
+void setRGBLEDColor(int red, int green, int blue) {
+  // La logique est inversée pour une DEL RGB avec une anode commune
+  analogWrite(RGB_LED_R_PIN,   255 - red);
+  analogWrite(RGB_LED_G_PIN, 255 - green);
+  analogWrite(RGB_LED_B_PIN,  255 - blue);
+}
 
 void httpThread(void* parameter) {
   HTTPClient http;
@@ -101,6 +111,10 @@ void setup() {
   // ----- GPIO pins -----
 
   pinMode(BUTTON_PIN, INPUT_PULLUP);    // BUTTON_PIN -> GND, il y a une résistance Ω interne, pas besoin de connexions supplémentaires
+
+  pinMode(RGB_LED_R_PIN, OUTPUT);
+  pinMode(RGB_LED_G_PIN, OUTPUT);
+  pinMode(RGB_LED_B_PIN, OUTPUT);
 }
 
 void loop() {
@@ -206,6 +220,15 @@ void loop() {
 
       http.end();
     }
+  }
+
+  // ----- DEL RGB -----
+  if (astronautSimulationCopy.gravityForce > 1 && astronautSimulationCopy.landingOutcome.indexOf("LANDED") == -1) {
+    setRGBLEDColor(240, 0, 20);      // ROUGE CRAMOISI L'atterrissage est dangereux
+  } else if (astronautSimulationCopy.gravityForce == 1 || astronautSimulationCopy.landingOutcome.indexOf("LANDED") != -1) {
+    setRGBLEDColor(0, 200, 50);      // VERT VERDOYANT L'atterrissage est sécuritaire
+  } else {
+    setRGBLEDColor(0, 205, 209);     // SARCELLE La simulation d'astronaute n'est pas en cours
   }
 
   delay(250);
