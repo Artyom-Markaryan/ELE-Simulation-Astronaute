@@ -149,6 +149,10 @@ NoActiveSimulationError: dict[str, str] = {"error": "La Simulation d'Astronaute 
 
 @app.get("/")
 def index():
+    global active_simulation
+    with lock:
+        if active_simulation is not None:
+            active_simulation = None
     return render_template("index.html")
 
 

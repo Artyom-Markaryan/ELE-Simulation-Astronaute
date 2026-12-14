@@ -2,6 +2,7 @@
 #include "secrets.h"
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
+#include <LiquidCrystal_I2C.h>
 
 // À changer pour le réseau WiFi du Cégep
 const char* WIFI_SSID = SECRETS_WIFI_SSID;    // char* est +/- l'équivalent de String en C++/C
@@ -19,6 +20,7 @@ struct AstronautSimulation {
 };
 AstronautSimulation astronautSimulation;
 
+LiquidCrystal_I2C lcd(0x27, 16, 2); 
 const int BUTTON_PIN = 23;
 
 void httpThread(void* parameter) {
@@ -49,8 +51,7 @@ void httpThread(void* parameter) {
             xSemaphoreGive(httpLock);    // Ouvrir une fois terminé
           }
         } else {
-          Serial.println("Erreur de désérialisation: ");
-          Serial.print(deserializationError.c_str());
+          // Le moniteur série a tendance d'être extremement problèmatique pour moi, alors j'évite de l'utiliser
         }
       } else {
         http.end();    // Ferme et réinitialise la connexion uniquement en cas d'erreur
@@ -61,8 +62,6 @@ void httpThread(void* parameter) {
 }
 
 void setup() {
-  Serial.begin(115200);
-
   // ----- Connexion WiFi -----
   WiFi.mode(WIFI_STA);    // Mode Station, pour se connecter à un réseau Wi-Fi existant
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
@@ -84,6 +83,12 @@ void setup() {
     0                // Core ID (0 = Protocol Core, 1 = App Core)
   );
 
+  // ----- Écran LCD -----
+  lcd.init();
+  lcd.backlight();
+  lcd.clear();
+  lcd.home();
+
   // ----- GPIO pins -----
 
   pinMode(BUTTON_PIN, INPUT_PULLUP);    // BUTTON_PIN -> GND, il y a une résistance Ω interne, pas besoin de connexions supplémentaires
@@ -99,12 +104,52 @@ void loop() {
   }
 
   // ----- Écran LCD -----
+  if (astronautSimulationCopy.landingOutcome == "SIMULATION_IN_PROGRESS") {
+    lcd.clear();
+    lcd.print("gF{");
+    lcd.print(astronautSimulationCopy.gravityForce);
+    if (astronautSimulationCopy.gravityForce > 1) {
+      lcd.print("!!");
+    }
+    lcd.print("}sF{");
+    lcd.print(astronautSimulationCopy.spaceshipFuel);
+    lcd.print("}");
+    lcd.setCursor(0, 1);    // Colonne, ligne
+    lcd.print("s{");
+    lcd.print(astronautSimulationCopy.spaceshipLoc_x);
+    lcd.print(",");
+    lcd.print(astronautSimulationCopy.spaceshipLoc_y);
+    lcd.print("}");
+    lcd.print("l{");
+    lcd.print(astronautSimulationCopy.landingZone_x);
+    lcd.print(",");
+    lcd.print(astronautSimulationCopy.landingZone_y);
+    lcd.print("}");
+  } else if (astronautSimulationCopy.landingOutcome.indexOf("LANDED") != -1) {
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("ATTERRISSAGE");
+    lcd.setCursor(0, 1);
+    lcd.print("REUSSI!!     (");
+    lcd.print(astronautSimulationCopy.landingOutcome.charAt(astronautSimulationCopy.landingOutcome.length() - 1));
+    lcd.print(")");
+  } else if (astronautSimulationCopy.landingOutcome.indexOf("DAMAGED") != -1) {
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("AYOYE!!");
+  } else {
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("Bienvenue a bord,");
+    lcd.setCursor(0, 1);
+    lcd.print("capitaine!");
+  }
 
   // ----- Gyroscope MPU6050 -----
 
   // ----- Bouton -----
   if (digitalRead(BUTTON_PIN) == LOW) {    // Active LOW
-    Serial.println("Activer les propulseurs");
+    
   }
 
   delay(250);
